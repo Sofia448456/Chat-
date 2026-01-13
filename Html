@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chat Personas</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  background: #f2f2f7;
+}
+
+header {
+  background: white;
+  padding: 14px;
+  font-weight: 600;
+  text-align: center;
+  border-bottom: 1px solid #ddd;
+}
+
+.hidden { display: none; }
+
+#characterList, #settings {
+  padding: 16px;
+}
+
+.character {
+  background: white;
+  padding: 14px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+#chat {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+#messages {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.bubble {
+  max-width: 75%;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.user {
+  background: #007aff;
+  color: white;
+  margin-left: auto;
+  border-bottom-right-radius: 4px;
+}
+
+.bot {
+  background: #e5e5ea;
+  color: black;
+  margin-right: auto;
+  border-bottom-left-radius: 4px;
+}
+
+.typing {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+#inputBar {
+  display: flex;
+  padding: 10px;
+  background: white;
+  border-top: 1px solid #ddd;
+}
+
+#input {
+  flex: 1;
+  padding: 10px;
+  border-radius: 20px;
+  border: 1px solid #ccc;
+}
+
+button {
+  margin-left: 8px;
+  padding: 10px 16px;
+  border-radius: 20px;
+  border: none;
+  background: #007aff;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+textarea {
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #ccc;
+}
+</style>
+</head>
+
+<body>
+
+<header id="title">Chats</header>
+
+<div id="characterList"></div>
+
+<div id="settings" class="hidden">
+  <h3>Who are you?</h3>
+  <textarea id="personaInput"></textarea>
+  <p style="font-size:12px;opacity:.6;">
+    Characters are fan-inspired. This app does not impersonate real people.
+  </p>
+  <button onclick="savePersona()">Save</button>
+</div>
+
+<div id="chat" class="hidden">
+  <div id="messages"></div>
+  <div id="inputBar">
+    <input id="input" placeholder="iMessage" />
+    <button onclick="sendMessage()">Send</button>
+  </div>
+</div>
+
+<script>
+/* ===================== CONFIG ===================== */
+
+// OPTIONAL: Add OpenAI API key
+const OPENAI_API_KEY = ""; // paste your key here if you want real AI
+
+let userPersona =
+  localStorage.getItem("persona") ||
+  "Confident, expressive, emotionally honest, and casual.";
+
+// Fan-inspired characters (editable)
+const characters = [
+  {
+    name: "Sophia",
+    greeting: "Heyyy 💙 you finally showed up.",
+    personality: "Warm, confident, playful, emotionally supportive."
+  },
+  {
+    name: "Daniela",
+    greeting: "Hi 😌 what’s on your mind today?",
+    personality: "Bold, expressive, teasing but soft when needed."
+  }
+];
+
+let currentCharacter = null;
+let memory = {};
+
+/* ===================== UI SETUP ===================== */
+
+const list = document.getElementById("characterList");
+const chat = document.getElementById("chat");
+const settings = document.getElementById("settings");
+const messagesDiv = document.getElementById("messages");
+const title = document.getElementById("title");
+const input = document.getElementById("input");
+
+// Render character list
+characters.forEach(c => {
+  const div = document.createElement("div");
+  div.className = "character";
+  div.innerText = c.name;
+  div.onclick = () => openChat(c);
+  list.appendChild(div);
+});
+
+// Settings button
+const settingsBtn = document.createElement("div");
+settingsBtn.className = "character";
+settingsBtn.innerText = "⚙️ Settings";
+settingsBtn.onclick = openSettings;
+list.appendChild(settingsBtn);
+
+/* ===================== FUNCTIONS ===================== */
+
+function openSettings() {
+  list.classList.add("hidden");
+  chat.classList.add("hidden");
+  settings.classList.remove("hidden");
+  title.innerText = "Settings";
+  document.getElementById("personaInput").value = userPersona;
+}
+
+function savePersona() {
+  userPersona = document.getElementById("personaInput").value;
+  localStorage.setItem("persona", userPersona);
+  location.reload();
+}
+
+function openChat(character) {
+  currentCharacter = character;
+  title.innerText = character.name;
+  list.classList.add("hidden");
+  settings.classList.add("hidden");
+  chat.classList.remove("hidden");
+  messagesDiv.innerHTML = "";
+  memory[character.name] ||= [];
+  addMessage(character.greeting, "bot");
+}
+
+function addMessage(text, type) {
+  const div = document.createElement("div");
+  div.className = `bubble ${type}`;
+  div.innerText = text;
+  messagesDiv.appendChild(div);
+  messagesDiv.scrollTop = messagesDiv.scrollHeight;
+}
+
+function addTyping() {
+  const div = document.createElement("div");
+  div.className = "bubble bot typing";
+  div.id = "typing";
+  div.innerText = "…";
+  messagesDiv.appendChild(div);
+  messagesDiv.scrollTop = messagesDiv.scrollHeight;
+}
+
+function removeTyping() {
+  const t = document.getElementById("typing");
+  if (t) t.remove();
+}
+
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter") sendMessage();
+});
+
+async function sendMessage() {
+  if (!input.value.trim()) return;
+
+  const userText = input.value;
+  input.value = "";
+
+  addMessage(userText, "user");
+  memory[currentCharacter.name].push({ role: "user", content: userText });
+
+  addTyping();
+
+  // If no API key, use demo reply
+  if (!OPENAI_API_KEY) {
+    setTimeout(() => {
+      removeTyping();
+      const demoReply = "I’m listening. Tell me more 💭";
+      addMessage(demoReply, "bot");
+      memory[currentCharacter.name].push({ role: "assistant", content: demoReply });
+    }, 900);
+    return;
+  }
+
+  // REAL OPENAI REQUEST
+  try {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${OPENAI_API_KEY}`
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are ${currentCharacter.name}.
+Personality: ${currentCharacter.personality}
+User persona: ${userPersona}
+Speak naturally like texting in iMessage.`
+          },
+          ...memory[currentCharacter.name]
+        ]
+      })
+    });
+
+    const data = await response.json();
+    removeTyping();
+
+    const reply = data.choices[0].message.content;
+    addMessage(reply, "bot");
+    memory[currentCharacter.name].push({ role: "assistant", content: reply });
+
+  } catch (err) {
+    removeTyping();
+    addMessage("Something went wrong 😕", "bot");
+  }
+}
+</script>
+
+</body>
+</html>
